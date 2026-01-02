@@ -75,3 +75,6 @@ The current implementation uses a simple uppercase conversion as a placeholder. 
 - Spell checking
 - Multiple language support
 - API integration for advanced language processing
+
+## Based on 
+This article https://www.spellingsociety.org/irregularities-of-english-spelling#/page/1
