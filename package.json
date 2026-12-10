@@ -1,14 +1,21 @@
 {
   "name": "english-language-fixer",
-  "version": "1.0.0",
-  "description": "",
+  "version": "2.0.0",
+  "description": "Respells English text phonetically, in the spirit of the English Spelling Society's reform schemes",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "build:dict": "node scripts/build-dict.mjs"
   },
-  "keywords": [],
+  "keywords": [
+    "spelling",
+    "spelling-reform",
+    "english"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -17,6 +24,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.1.1",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vitest": "^5.1.2"
   }
 }
