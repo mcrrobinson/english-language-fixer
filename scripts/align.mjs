@@ -5,10 +5,15 @@
 import { isVowel } from '../src/lib/scheme.js'
 
 const G = {
-  AA: 'a o ah aa au aw ough augh ea e ow ho',
+  AA: 'a o ah aa au aw ough augh ea e ow ho ar ear er al',
   AE: 'a ai au',
-  AH: 'u o a e i ou oo oe io ia eo ai y au iou eou ea ie ah ough',
-  AO: 'o a au aw ou ough augh oa oo',
+  AH: 'u o a e i ou oo oe io ia eo ai y au iou eou ea ie ah ough er or ar our re ure ur ir yr eur r',
+  AO: 'o a au aw ou ough augh oa oo or ore oor our oar ar aur',
+  // British-only vowels: lot, near, square, cure
+  OH: 'o a au ow ho e ou',
+  IA: 'ear eer ere ier ea ia eir e ir',
+  EA: 'air are ear ere eir ayer a ar',
+  UA: 'ure oor our ur ua ue u',
   AW: 'ou ow ough au',
   AY: 'i y ie igh eigh ei uy ye ai eye',
   EH: 'e ea a ai ie u ay eo ei ae',
@@ -35,6 +40,7 @@ for (const [p, list] of Object.entries(G)) SINGLE[p] = new Set(list.split(' '))
 const DOUBLE = {
   'Y UW': 'u ew eu ue eau iew ieu',
   'Y UH': 'u eu',
+  'Y UA': 'u eu ure ur',
   'Y AH': 'u',
   'Y ER': 'ur ure',
   'K S': 'x',

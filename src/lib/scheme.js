@@ -8,9 +8,15 @@
 // The hints are needed because unstressed vowels keep their traditional
 // letter, and because a few sounds that American and British speech treat
 // differently can only be told apart by looking at the old spelling.
+//
+// Two accents are supported. 'us' pronunciations are General American, as in
+// the CMU dictionary, and keep every r. 'uk' pronunciations are southern
+// British: r is only sounded before a vowel, and there are four extra vowels:
+//   OH the vowel of "lot", IA of "near", EA of "square", UA of "cure".
 
 const VOWELS = new Set([
   'AA', 'AE', 'AH', 'AO', 'AW', 'AY', 'EH', 'ER', 'EY', 'IH', 'IY', 'OW', 'OY', 'UH', 'UW',
+  'OH', 'IA', 'EA', 'UA',
 ])
 
 export const isVowel = (p) => VOWELS.has(p)
@@ -35,9 +41,11 @@ function reducedLetter(g, fallback) {
 /**
  * Spell a pronunciation in the scheme.
  * @param {{p: string, s?: number, g?: string}[]} units
+ * @param {'uk'|'us'} accent
  * @returns {string}
  */
-export function spell(units) {
+export function spell(units, accent = 'us') {
+  const uk = accent === 'uk'
   let out = ''
   const n = units.length
   const ph = (i) => (i >= 0 && i < n ? units[i].p : null)
@@ -65,6 +73,9 @@ export function spell(units) {
       } else if (p === 'Y' && next === 'UH' && next2 === 'R') {
         out += 'ue'
         i++
+      } else if (p === 'Y' && next === 'UA') {
+        out += next2 === 'R' ? 'ue' : 'uer' // "pure" -> puer, "curious" -> kuerius
+        i++
       } else if (p === 'Z' && last && g.startsWith('s') && prev && !isVowel(prev)) {
         // after a consonant a final s can only be read one way: "lens", "wolves"
         out += 's'
@@ -80,7 +91,7 @@ export function spell(units) {
         break
 
       case 'EH':
-        if (next === 'R') {
+        if (next === 'R' && !uk) {
           if (next2 !== null && isVowel(next2)) {
             if (g.startsWith('a')) {
               const doubled = (units[i + 1].g ?? '') === 'rr'
@@ -100,7 +111,7 @@ export function spell(units) {
         break
 
       case 'IH':
-        if (next === 'R') {
+        if (next === 'R' && !uk) {
           const keepShort = next2 !== null && isVowel(next2) && /^[iy]+$/.test(g)
           out += keepShort ? 'i' : 'ee'
         } else if (s === 0 && g === 'e' && !(next === 'JH' && i === n - 2)) {
@@ -111,20 +122,41 @@ export function spell(units) {
         break
 
       case 'AA':
-        if (next === 'R') out += g.includes('o') ? 'o' : 'a'
+        if (uk) out += 'aa' // "father" -> faather, "car" -> kaa, "bath" -> baath
+        else if (next === 'R') out += g.includes('o') ? 'o' : 'a'
         else if (/^(au|aw|augh|ough)$/.test(g)) out += last || beforeVowel ? 'aw' : 'au'
         else if (g.startsWith('a')) out += prev === 'W' ? 'o' : 'aa'
         else out += 'o'
         break
 
       case 'AO':
-        if (next === 'R' || g === 'o') out += 'o'
+        if (uk) out += last || beforeVowel ? 'aw' : 'au' // "more" -> maw, "north" -> nauth
+        else if (next === 'R' || g === 'o') out += 'o'
+        else if (g.includes('r')) out += 'or'
         else out += last || beforeVowel ? 'aw' : 'au'
+        break
+
+      case 'OH':
+        out += 'o'
+        break
+
+      case 'IA':
+        out += next === 'R' ? 'ee' : 'eer'
+        break
+
+      case 'EA':
+        out += next === 'R' ? 'ai' : 'air'
+        break
+
+      case 'UA':
+        out += next === 'R' ? 'uu' : 'uur'
         break
 
       case 'AH':
         if (s > 0) {
           out += 'u'
+        } else if (uk && last) {
+          out += 'a' // "water" -> wauta, "sofa"
         } else if (g === '' || g === 'le' || g === 'm') {
           // syllabic l, m, n: "people" -> peepl, "rhythm" -> rithm
           out += ['L', 'M', 'N'].includes(next) ? '' : 'u'
@@ -136,7 +168,7 @@ export function spell(units) {
         break
 
       case 'ER':
-        if (s > 0) out += 'ur'
+        if (s > 0 || uk) out += 'ur'
         else if (/ure/.test(g)) out += 'er'
         else if (g.includes('o')) out += 'or'
         else if (g.includes('a')) out += 'ar'
@@ -174,17 +206,19 @@ export function spell(units) {
         break
 
       case 'UW':
-        if (['T', 'D', 'N'].includes(prev) && /^(u|ew|eu|ue)$/.test(g)) out += 'ue'
-        else out += 'oo'
+        out += 'oo'
         break
 
       case 'UH':
-        if (next === 'R' && ['T', 'D', 'N'].includes(prev) && /^(u|eu)$/.test(g)) out += 'ue'
-        else out += 'uu'
+        out += 'uu'
         break
 
       case 'AW':
-        if (next === 'ER' && g === 'ou') {
+        if (
+          g === 'ou' &&
+          (next === 'ER' ||
+            (uk && next === 'AH' && units[i + 1].s === 0 && /^r/.test(units[i + 1].g ?? '')))
+        ) {
           out += 'our' // "hour", "flour"
           i++
         } else {
@@ -203,43 +237,68 @@ export function spell(units) {
 // Common words the scheme leaves alone, as SoundSpel and Traditional Spelling
 // Revised both do for a short list of very frequent "sign words".
 export const KEPT_WORDS = new Set([
-  'a', 'an', 'the', 'i', 'be', 'he', 'me', 'she', 'we', 'you', 'to', 'into', 'onto',
-  'do', 'of', 'off', 'is', 'as', 'has', 'his', 'was', 'are', 'by', 'my', 'no', 'so', 'go',
+  'a', 'an', 'the', 'i', 'be', 'he', 'me', 'she', 'we', 'you', 'your', 'to', 'into', 'onto',
+  'do', 'of', 'off', 'or', 'for', 'is', 'as', 'has', 'his', 'was', 'are', 'by', 'my', 'no',
+  'so', 'go',
 ])
 
-// Words where the dictionary's first pronunciation is American, reduced or
-// the rarer of two readings, and would give a spelling that looks wrong.
-export const OVERRIDES = new Map([
-  ['what', 'wot'],
-  ['from', 'from'],
-  ['been', 'been'],
-  ['tomato', 'tomaatoe'],
-  ['tomatoes', 'tomaatoes'],
-  ['saturday', 'saturdae'],
-  ['february', 'febrooary'],
-  ['edinburgh', 'edinbura'],
-  ['sometimes', 'sumtiems'],
-  ['read', 'reed'],
-  ['live', 'liv'],
-  ['wanted', 'wonted'],
-])
+// Words where the dictionary's first pronunciation is a reduced form or the
+// rarer of two readings, and would give a spelling that looks wrong.
+export const OVERRIDES = {
+  uk: new Map([
+    ['sometimes', 'sumtiems'],
+    ['wanted', 'wonted'],
+  ]),
+  us: new Map([
+    ['saturday', 'saturdae'],
+    ['february', 'febrooary'],
+    ['sometimes', 'sumtiems'],
+    ['read', 'reed'],
+    ['live', 'liv'],
+    ['wanted', 'wonted'],
+  ]),
+}
 
 // Contractions whose first half is not a word on its own.
-export const CONTRACTIONS = new Map([
-  ["don't", "doen't"],
-  ["can't", "kaan't"],
-  ["won't", "woen't"],
-  ["shan't", "shaan't"],
-  ["ain't", "aen't"],
-])
+export const CONTRACTIONS = {
+  uk: new Map([
+    ["don't", "doen't"],
+    ["can't", "kaan't"],
+    ["won't", "woen't"],
+    ["shan't", "shaan't"],
+    ["ain't", "aen't"],
+  ]),
+  us: new Map([
+    ["don't", "doen't"],
+    ["can't", "kan't"],
+    ["won't", "woen't"],
+    ["shan't", "shan't"],
+    ["ain't", "aen't"],
+  ]),
+}
+
+/**
+ * British speech drops a final r but sounds it again before a vowel:
+ * "water" is wauta, "watering" is wautering. This puts the r back on a
+ * respelt word whose traditional spelling ends in r or re.
+ */
+export function restoreR(respelt) {
+  if (/[^a]a$/.test(respelt)) return respelt.slice(0, -1) + 'er'
+  if (respelt.endsWith('aw')) return respelt.slice(0, -2) + 'aur'
+  return respelt.endsWith('r') ? respelt : respelt + 'r'
+}
+
+/** True if a British r comes back when a vowel is added to this word. */
+export const hasSilentR = (word, accent) => accent === 'uk' && /re?$/.test(word)
 
 /**
  * Join a respelt stem and an inflection. Inflections keep their traditional
  * spelling (-s, -es, -ed, -ing) however they are pronounced.
  * @param {string} stem respelt stem
  * @param {'s'|'ed'|'ing'} suffix
+ * @param {boolean} silentR the stem ends in an r that -ing brings back
  */
-export function inflect(stem, suffix) {
+export function inflect(stem, suffix, silentR = false) {
   // a final "y" is the unstressed vowel of "city", except in "oy"
   const y = /[^o]y$/.test(stem)
   if (suffix === 's') {
@@ -248,9 +307,10 @@ export function inflect(stem, suffix) {
   }
   if (suffix === 'ed') {
     if (y) return stem.slice(0, -1) + 'ied'
-    return stem + (stem.endsWith('e') ? 'd' : 'ed')
+    // "tried", and British "wautad" for "watered"
+    return stem + (/[ae]$/.test(stem) ? 'd' : 'ed')
   }
-  return stem + 'ing'
+  return (silentR ? restoreR(stem) : stem) + 'ing'
 }
 
 /** Traditional spellings a word could be an inflection of. */
