@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { convert, parseDictionary } from './lib/convert.js'
 import './App.css'
 
@@ -13,21 +13,47 @@ const EXAMPLES = [
 const SOCIETY = 'https://www.spellingsociety.org/irregularities-of-english-spelling'
 const REPO = 'https://github.com/mcrrobinson/english-language-fixer'
 
+const ACCENTS = [
+  ['uk', 'UK English'],
+  ['us', 'US English'],
+]
+const ACCENT_KEY = 'english-language-fixer:accent'
+
+function savedAccent() {
+  try {
+    return localStorage.getItem(ACCENT_KEY) === 'us' ? 'us' : 'uk'
+  } catch {
+    return 'uk' // storage can be blocked
+  }
+}
+
 function App() {
   const [input, setInput] = useState(EXAMPLES[0])
-  const [dict, setDict] = useState(null)
+  const [accent, setAccent] = useState(savedAccent)
+  // the dictionary that is ready to use, with the accent it belongs to
+  const [loaded, setLoaded] = useState(null)
   const [failed, setFailed] = useState(false)
   const [copied, setCopied] = useState(false)
+  const cache = useRef(new Map())
 
+  // only the chosen accent's dictionary is fetched; the other waits until asked for
   useEffect(() => {
     let cancelled = false
-    fetch(`${import.meta.env.BASE_URL}dict.txt`)
+    const ready = cache.current.get(accent)
+    if (ready) {
+      setLoaded({ accent, dict: ready })
+      return undefined
+    }
+    setFailed(false)
+    fetch(`${import.meta.env.BASE_URL}dict-${accent}.txt`)
       .then((res) => {
         if (!res.ok) throw new Error(`dictionary: ${res.status}`)
         return res.text()
       })
       .then((text) => {
-        if (!cancelled) setDict(parseDictionary(text))
+        const dict = parseDictionary(text)
+        cache.current.set(accent, dict)
+        if (!cancelled) setLoaded({ accent, dict })
       })
       .catch(() => {
         if (!cancelled) setFailed(true)
@@ -35,9 +61,19 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [accent])
 
-  const output = useMemo(() => (dict ? convert(input, dict) : ''), [input, dict])
+  const chooseAccent = (value) => {
+    setAccent(value)
+    try {
+      localStorage.setItem(ACCENT_KEY, value)
+    } catch {
+      // not remembered, but still works
+    }
+  }
+
+  const dict = loaded && loaded.accent === accent ? loaded.dict : null
+  const output = useMemo(() => (dict ? convert(input, dict, accent) : ''), [input, dict, accent])
 
   useEffect(() => {
     if (!copied) return undefined
@@ -65,7 +101,22 @@ function App() {
     <div className="app">
       <header>
         <h1>English Language Fixer</h1>
-        <p className="tagline">Tiep ordinary Inglish. Reed it the wae it sounds.</p>
+        <p className="tagline">Tiep Inglish. Reed it the wae it sounds.</p>
+        <fieldset className="accent">
+          <legend>Pronunciation</legend>
+          {ACCENTS.map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="accent"
+                value={value}
+                checked={accent === value}
+                onChange={() => chooseAccent(value)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
       </header>
 
       <main>
@@ -129,13 +180,16 @@ function App() {
           <p>
             This page respells whatever you type with one such scheme: every sound is written one
             way, silent letters and doubled consonants go, and a handful of very common words (
-            <em>the</em>, <em>be</em>, <em>of</em>, <em>to</em>…) stay as they are. Everything
-            happens in your browser; nothing you type is sent anywhere.
+            <em>the</em>, <em>be</em>, <em>of</em>, <em>to</em>…) stay as they are. Spelling by
+            sound means choosing whose sounds: the UK setting follows southern British speech (
+            <em>car</em> is <em>kaa</em>, <em>bath</em> is <em>baath</em>), the US setting
+            General American (<em>kar</em>, <em>bath</em>). Everything happens in your browser;
+            nothing you type is sent anywhere.
           </p>
           <p>
             The rules, the sound table and the sources are in the{' '}
             <a href={`${REPO}#readme`}>README</a>. Pronunciations come from the CMU Pronouncing
-            Dictionary and the word selection from SCOWL (
+            Dictionary and Britfone, and the word selection from SCOWL (
             <a href={`${import.meta.env.BASE_URL}dict-licences.txt`}>licences</a>).
           </p>
         </section>
