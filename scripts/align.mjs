@@ -56,12 +56,13 @@ for (const [p, list] of Object.entries(DOUBLE)) PAIR[p] = new Set(list.split(' '
 
 const isVowelLetter = (c) => 'aeiouy'.includes(c)
 
-/**
- * @param {string} word lower-case traditional spelling
- * @param {string[]} phones ARPAbet phonemes with stress digits, e.g. "IH1"
- * @returns {{p: string, s: number, g: string}[]}
- */
-export function align(word, phones) {
+/** The cheapest way of lining the letters up with the sounds. */
+// For alignSegments only: among equally good alignments, prefer "sh"+"o" to
+// "s"+"ho" (shot), "ee"+"d" to "e"+"ed" (feed) and "rr"+"e" to "r"+"re".
+const nudge = (g, vowel) => (g === 'ed' || (vowel && /^[hr]/.test(g)) ? 0.05 : 0)
+const EXTRA = { AO: new Set(['ure', 'ur']) }
+
+function trace(word, phones, fine = false) {
   const letters = word.replace(/[^a-z]/g, '')
   const ps = phones.map((x) => x.replace(/\d/, ''))
   const L = letters.length
@@ -89,16 +90,28 @@ export function align(word, phones) {
         relax(i, j, i, j + 1, 3, 'nosound')
         for (let k = 1; k <= 4 && i + k <= L; k++) {
           const g = letters.slice(i, i + k)
-          if (SINGLE[ps[j]].has(g)) relax(i, j, i + k, j + 1, 0, 'one')
+          if (SINGLE[ps[j]].has(g) || (fine && EXTRA[ps[j]]?.has(g))) {
+            relax(i, j, i + k, j + 1, fine ? nudge(g, isVowel(ps[j])) : 0, 'one')
+          }
           if (j + 1 < P && PAIR[ps[j] + ' ' + ps[j + 1]]?.has(g)) {
             relax(i, j, i + k, j + 2, 0.1, 'two')
           }
         }
         const same = isVowelLetter(letters[i] ?? '') === isVowel(ps[j])
-        if (i < L) relax(i, j, i + 1, j + 1, same ? 2 : 4, 'one')
+        if (i < L) relax(i, j, i + 1, j + 1, same ? 2 : 4, 'sub')
       }
     }
   }
+  return { letters, back, L, P }
+}
+
+/**
+ * @param {string} word lower-case traditional spelling
+ * @param {string[]} phones ARPAbet phonemes with stress digits, e.g. "IH1"
+ * @returns {{p: string, s: number, g: string}[]}
+ */
+export function align(word, phones) {
+  const { letters, back, L, P } = trace(word, phones)
   const units = phones.map((x) => ({
     p: x.replace(/\d/, ''),
     s: /\d/.test(x) ? Number(x.at(-1)) : 0,
@@ -109,7 +122,7 @@ export function align(word, phones) {
   while (i > 0 || j > 0) {
     const [pi, pj, kind] = back[i][j]
     const g = letters.slice(pi, i)
-    if (kind === 'one') units[pj].g = g
+    if (kind === 'one' || kind === 'sub') units[pj].g = g
     else if (kind === 'two') {
       // the letters go on the vowel of the pair; "le" and "m" go on the consonant
       const second = g === 'le' || g === 'm' || isVowel(units[pj + 1].p)
@@ -119,4 +132,30 @@ export function align(word, phones) {
     j = pj
   }
   return units
+}
+
+/**
+ * The same alignment, but in letter order and keeping the letters that stand
+ * for no sound, for schemes that revise the traditional spelling.
+ * @returns {{g: string, ph: string[], s: number, i: number, rough?: boolean}[]}
+ *   g: letters, ph: their sounds (none for silent letters), s: stress of the
+ *   vowel, i: position of the letters in the word, rough: a forced match
+ */
+export function alignSegments(word, phones) {
+  const { letters, back, L, P } = trace(word, phones, true)
+  const bare = phones.map((x) => x.replace(/\d/, ''))
+  const stress = (j) => (/\d/.test(phones[j]) ? Number(phones[j].at(-1)) : 0)
+  const segs = []
+  let i = L
+  let j = P
+  while (i > 0 || j > 0) {
+    const [pi, pj, kind] = back[i][j]
+    const seg = { g: letters.slice(pi, i), ph: bare.slice(pj, j), s: 0, i: pi }
+    for (let k = pj; k < j; k++) seg.s = Math.max(seg.s, stress(k))
+    if (kind === 'sub' || kind === 'nosound') seg.rough = true
+    segs.unshift(seg)
+    i = pi
+    j = pj
+  }
+  return segs
 }
