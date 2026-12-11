@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { convert, parseDictionary } from './lib/convert.js'
+import { convertEss, parseEssDictionary } from './lib/ess.js'
 import './App.css'
 
 const EXAMPLES = [
@@ -11,6 +12,8 @@ const EXAMPLES = [
 ]
 
 const SOCIETY = 'https://www.spellingsociety.org/irregularities-of-english-spelling'
+const CONGRESS = 'https://www.spellingsociety.org/international-english-spelling-congress'
+const GUIDANCE = 'https://www.spellingsociety.org/uploaded_iesc/tsrcompleteguidanceoct23-misc.pdf'
 const REPO = 'https://github.com/mcrrobinson/english-language-fixer'
 
 const ACCENTS = [
@@ -18,6 +21,18 @@ const ACCENTS = [
   ['us', 'US English'],
 ]
 const ACCENT_KEY = 'english-language-fixer:accent'
+
+const SCHEMES = [
+  ['simple', 'Simple', 'Spells every sound one way. The scheme this page started with.'],
+  ['ess', 'ESS', "Traditional Spelling Revised, the scheme the English Spelling Society supports."],
+]
+const SCHEME_KEY = 'english-language-fixer:scheme'
+const NOTES = {
+  simple:
+    'Simple: every sound is written one way, so most words change. It is this project’s own blend, not a published standard.',
+  ess:
+    'ESS: Traditional Spelling Revised, the scheme the English Spelling Society supports. It keeps a word unless its spelling breaks the rules, and it is one spelling for all accents: the pronunciation switch only changes tomato, vase and buoy.',
+}
 
 function savedAccent() {
   try {
@@ -27,33 +42,44 @@ function savedAccent() {
   }
 }
 
+function savedScheme() {
+  try {
+    return localStorage.getItem(SCHEME_KEY) === 'ess' ? 'ess' : 'simple'
+  } catch {
+    return 'simple'
+  }
+}
+
 function App() {
   const [input, setInput] = useState(EXAMPLES[0])
   const [accent, setAccent] = useState(savedAccent)
-  // the dictionary that is ready to use, with the accent it belongs to
+  const [scheme, setScheme] = useState(savedScheme)
+  // the dictionary that is ready to use, with the file it came from
   const [loaded, setLoaded] = useState(null)
   const [failed, setFailed] = useState(false)
   const [copied, setCopied] = useState(false)
   const cache = useRef(new Map())
 
-  // only the chosen accent's dictionary is fetched; the other waits until asked for
+  // one word list per accent for the simple scheme and one for ESS; only the
+  // list in use is fetched, the others wait until asked for
+  const file = scheme === 'ess' ? 'ess' : accent
   useEffect(() => {
     let cancelled = false
-    const ready = cache.current.get(accent)
+    const ready = cache.current.get(file)
     if (ready) {
-      setLoaded({ accent, dict: ready })
+      setLoaded({ file, dict: ready })
       return undefined
     }
     setFailed(false)
-    fetch(`${import.meta.env.BASE_URL}dict-${accent}.txt`)
+    fetch(`${import.meta.env.BASE_URL}dict-${file}.txt`)
       .then((res) => {
         if (!res.ok) throw new Error(`dictionary: ${res.status}`)
         return res.text()
       })
       .then((text) => {
-        const dict = parseDictionary(text)
-        cache.current.set(accent, dict)
-        if (!cancelled) setLoaded({ accent, dict })
+        const dict = file === 'ess' ? parseEssDictionary(text) : parseDictionary(text)
+        cache.current.set(file, dict)
+        if (!cancelled) setLoaded({ file, dict })
       })
       .catch(() => {
         if (!cancelled) setFailed(true)
@@ -61,7 +87,16 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [accent])
+  }, [file])
+
+  const chooseScheme = (value) => {
+    setScheme(value)
+    try {
+      localStorage.setItem(SCHEME_KEY, value)
+    } catch {
+      // not remembered, but still works
+    }
+  }
 
   const chooseAccent = (value) => {
     setAccent(value)
@@ -72,8 +107,11 @@ function App() {
     }
   }
 
-  const dict = loaded && loaded.accent === accent ? loaded.dict : null
-  const output = useMemo(() => (dict ? convert(input, dict, accent) : ''), [input, dict, accent])
+  const dict = loaded && loaded.file === file ? loaded.dict : null
+  const output = useMemo(() => {
+    if (!dict) return ''
+    return scheme === 'ess' ? convertEss(input, dict, accent) : convert(input, dict, accent)
+  }, [input, dict, accent, scheme])
 
   useEffect(() => {
     if (!copied) return undefined
@@ -102,21 +140,41 @@ function App() {
       <header>
         <h1>English Language Fixer</h1>
         <p className="tagline">Tiep Inglish. Reed it the wae it sounds.</p>
-        <fieldset className="accent">
-          <legend>Pronunciation</legend>
-          {ACCENTS.map(([value, label]) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="accent"
-                value={value}
-                checked={accent === value}
-                onChange={() => chooseAccent(value)}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </fieldset>
+        <div className="switches">
+          <fieldset className="accent">
+            <legend>Scheme</legend>
+            {SCHEMES.map(([value, label, hint]) => (
+              <label key={value} title={hint}>
+                <input
+                  type="radio"
+                  name="scheme"
+                  value={value}
+                  checked={scheme === value}
+                  onChange={() => chooseScheme(value)}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="accent">
+            <legend>Pronunciation</legend>
+            {ACCENTS.map(([value, label]) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="accent"
+                  value={value}
+                  checked={accent === value}
+                  onChange={() => chooseAccent(value)}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <p className="scheme-note" aria-live="polite">
+          {NOTES[scheme]}
+        </p>
       </header>
 
       <main>
@@ -178,13 +236,22 @@ function App() {
             since 1908, has discussed schemes for removing them.
           </p>
           <p>
-            This page respells whatever you type with one such scheme: every sound is written one
-            way, silent letters and doubled consonants go, and a handful of very common words (
-            <em>the</em>, <em>be</em>, <em>of</em>, <em>to</em>…) stay as they are. Spelling by
-            sound means choosing whose sounds: the UK setting follows southern British speech (
-            <em>car</em> is <em>kaa</em>, <em>bath</em> is <em>baath</em>), the US setting
-            General American (<em>kar</em>, <em>bath</em>). Everything happens in your browser;
-            nothing you type is sent anywhere.
+            This page respells whatever you type in one of two ways. <strong>Simple</strong> writes
+            every sound one way: silent letters and doubled consonants go, and a handful of very
+            common words (<em>the</em>, <em>be</em>, <em>of</em>, <em>to</em>…) stay as they are.
+            Spelling by sound means choosing whose sounds: the UK setting follows southern British
+            speech (<em>car</em> is <em>kaa</em>, <em>bath</em> is <em>baath</em>), the US setting
+            General American (<em>kar</em>, <em>bath</em>).
+          </p>
+          <p>
+            <strong>ESS</strong> follows <a href={GUIDANCE}>Traditional Spelling Revised</a>, the
+            scheme chosen by the <a href={CONGRESS}>International English Spelling Congress</a> in
+            2021 and given conditional support by the Society. It keeps the familiar look of
+            English and changes only the words that break its rules (<em>give</em> becomes{' '}
+            <em>giv</em>, <em>friend</em> <em>frend</em>, <em>enough</em> <em>enuff</em>), so most
+            words stay as they are. The spellings are worked out here from the published rules
+            and are not the Society’s own word lists. Everything happens in your browser; nothing
+            you type is sent anywhere.
           </p>
           <p>
             The rules, the sound table and the sources are in the{' '}

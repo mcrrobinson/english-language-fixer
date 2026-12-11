@@ -21,11 +21,26 @@ h1 {
   font-style: italic;
 }
 
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.scheme-note {
+  max-width: 44rem;
+  margin: 0.7rem auto 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .accent {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  margin: 0.9rem 0 0;
+  margin: 0;
   padding: 0.2rem;
   border: 1px solid var(--border);
   border-radius: 999px;
