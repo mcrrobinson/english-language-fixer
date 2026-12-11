@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:dict": "node scripts/build-dict.mjs"
+    "build:dict": "node scripts/build-dict.mjs",
+    "build:ess": "node scripts/build-ess.mjs"
   },
   "keywords": [
     "spelling",
